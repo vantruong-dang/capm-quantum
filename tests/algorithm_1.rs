@@ -10,15 +10,18 @@ fn test_algorithm_1_full_protocol() {
     let h_pq = array![[0.1, 0.2], [0.2, 0.1]];
     let h_qq = array![[3.0, 0.0], [0.0, 4.0]];
     
+    let params = protocol::DetectionParams {
+        gamma_max: 2.0,
+        delta_gamma: 0.1,
+        epsilon_l: 0.1,
+        epsilon_e: 1e-8,
+        n_max: 100,
+    };
     let result = protocol::critical_coupling_detection(
         &h_pp,
         &h_pq,
         &h_qq,
-        2.0, // gamma_max
-        0.1, // delta_gamma
-        0.1, // epsilon_l
-        1e-8, // epsilon_e
-        100, // n_max
+        params,
     );
     
     assert!(result.is_ok());

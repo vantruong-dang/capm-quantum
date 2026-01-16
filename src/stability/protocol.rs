@@ -29,17 +29,40 @@ pub struct StabilityResult {
     pub diagnostics: Option<String>,
 }
 
+/// Parameters for critical coupling detection
+#[derive(Debug, Clone)]
+pub struct DetectionParams {
+    /// Maximum coupling to test
+    pub gamma_max: f64,
+    /// Coupling step size
+    pub delta_gamma: f64,
+    /// Leakage threshold (default: 0.1)
+    pub epsilon_l: f64,
+    /// Energy convergence tolerance (default: 1e-8)
+    pub epsilon_e: f64,
+    /// Maximum SCF iterations (default: 100)
+    pub n_max: usize,
+}
+
+impl Default for DetectionParams {
+    fn default() -> Self {
+        Self {
+            gamma_max: 2.0,
+            delta_gamma: 0.1,
+            epsilon_l: 0.1,
+            epsilon_e: 1e-8,
+            n_max: 100,
+        }
+    }
+}
+
 /// Critical coupling detection (Algorithm 1)
 /// 
 /// # Arguments
 /// * `h_pp` - P-space Hamiltonian
 /// * `h_pq` - P-Q coupling matrix (scaled by γ)
 /// * `h_qq` - Q-space Hamiltonian
-/// * `gamma_max` - Maximum coupling to test
-/// * `delta_gamma` - Coupling step size
-/// * `epsilon_l` - Leakage threshold (default: 0.1)
-/// * `epsilon_e` - Energy convergence tolerance (default: 1e-8)
-/// * `n_max` - Maximum SCF iterations (default: 100)
+/// * `params` - Detection parameters
 /// 
 /// # Returns
 /// Stability result with critical coupling
@@ -47,16 +70,12 @@ pub fn critical_coupling_detection(
     h_pp: &Array2<f64>,
     h_pq: &Array2<f64>,
     h_qq: &Array2<f64>,
-    gamma_max: f64,
-    delta_gamma: f64,
-    _epsilon_l: f64,
-    epsilon_e: f64,
-    n_max: usize,
+    params: DetectionParams,
 ) -> Result<StabilityResult, SpectralError> {
     let mut gamma = 0.0;
     let delta_bare = compute_bare_gap(h_pp)?;
     
-    while gamma <= gamma_max {
+    while gamma <= params.gamma_max {
         // Scale coupling by gamma
         let h_pq_scaled = h_pq * gamma;
         
@@ -66,8 +85,8 @@ pub fn critical_coupling_detection(
             &h_pq_scaled,
             h_qq,
             0.0, // E_guess
-            epsilon_e,
-            n_max,
+            params.epsilon_e,
+            params.n_max,
             1e-6, // eta
         )?;
         
@@ -76,7 +95,7 @@ pub fn critical_coupling_detection(
             return Ok(StabilityResult {
                 gamma_c: gamma,
                 failure_type: FailureType::ScfDivergence,
-                diagnostics: Some(format!("SCF did not converge after {} iterations", n_max)),
+                diagnostics: Some(format!("SCF did not converge after {} iterations", params.n_max)),
             });
         }
         
@@ -98,11 +117,11 @@ pub fn critical_coupling_detection(
         // TODO: Implement full time evolution
         // For now, skip dynamical check
         
-        gamma += delta_gamma;
+        gamma += params.delta_gamma;
     }
     
     Ok(StabilityResult {
-        gamma_c: gamma_max,
+        gamma_c: params.gamma_max,
         failure_type: FailureType::StableUpTo,
         diagnostics: None,
     })

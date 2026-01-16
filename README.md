@@ -24,10 +24,11 @@
 
 All simulations follow strict reproducibility protocols:
 
-- **Deterministic builds** via `Cargo.lock`
+- **Deterministic builds** via `Cargo.lock` (committed for exact reproducibility)
 - **Fixed random seeds** using `rand_chacha`
 - **Version-controlled environment** (Rust 2021 Edition)
 - **CSV data pipeline** with exact seed documentation
+- **CI/CD pipeline** for automated testing and validation
 
 > "All simulations and analyses were performed using a deterministic computational environment based on the Rust 2021 Edition toolchain to ensure exact reproducibility of results."
 
@@ -35,11 +36,36 @@ All simulations follow strict reproducibility protocols:
 
 ```
 capm-quantum/
-├── src/              # Source code
-├── tests/            # TDD test suite
-├── docs/             # Methodology documentation
-├── examples/         # Usage examples
-└── scripts/          # Utility scripts
+├── src/                    # Source code
+│   ├── core/              # Core traits (Hamiltonian, Integrator, Simulator)
+│   ├── models/            # Model implementations (ToyModel, GraphModel)
+│   └── stability/         # Three-pillar stability protocol
+│       ├── spectral.rs    # Pillar 2: Spectral gap calculations
+│       ├── scf.rs         # Pillar 1: Self-consistent field iteration
+│       ├── dynamical.rs   # Pillar 3: Time evolution and leakage
+│       └── protocol.rs    # Algorithm 1: Critical coupling detection
+│
+├── tests/                  # TDD test suite (8 test files, 18 tests)
+│   ├── spectral_tests.rs
+│   ├── scf_tests.rs
+│   ├── dynamical_tests.rs
+│   ├── protocol_tests.rs
+│   ├── algorithm_1.rs
+│   ├── algorithm_2.rs
+│   ├── three_pillars.rs
+│   └── invariants.rs
+│
+├── docs/                   # Methodology documentation
+│   ├── stability_criteria_v1.1.md
+│   ├── scaling_note_v1.0.md
+│   └── architecture_design.md
+│
+├── examples/               # Usage examples
+│   ├── basic_usage.rs
+│   └── stability_demo.rs
+│
+└── scripts/                # Utility scripts
+    └── run_tests.sh
 ```
 
 ## 🧪 Testing Philosophy

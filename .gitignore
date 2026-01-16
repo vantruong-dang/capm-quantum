@@ -2,7 +2,8 @@
 /target/
 **/*.rs.bk
 *.pdb
-Cargo.lock
+# Cargo.lock - COMMITTED for reproducibility (research project)
+# Cargo.lock
 
 # IDE
 .vscode/

@@ -26,15 +26,18 @@ fn test_three_pillars_integration() {
     assert!(delta_bare > 0.0);
     
     // Pillar 3: Full protocol
+    let params = protocol::DetectionParams {
+        gamma_max: 1.0,
+        delta_gamma: 0.1,
+        epsilon_l: 0.1,
+        epsilon_e: 1e-8,
+        n_max: 100,
+    };
     let stability_result = protocol::critical_coupling_detection(
         &h_pp,
         &h_pq,
         &h_qq,
-        1.0,
-        0.1,
-        0.1,
-        1e-8,
-        100,
+        params,
     ).unwrap();
     
     // All three should complete without error
