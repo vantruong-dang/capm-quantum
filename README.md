@@ -98,6 +98,9 @@ cargo build --release
 - [Operational Stability Criteria v1.1](docs/stability_criteria_v1.1.md)
 - [Scaling Theory Formalization](docs/scaling_note_v1.0.md)
 - [Architecture Design](docs/architecture_design.md)
+- [SIIP Specification](docs/specs/SIIP/SIIP.md) – Reference specification for epistemic admissibility
+
+For an overview of the repository scope and positioning, see [RESEARCH_POSITIONING.md](RESEARCH_POSITIONING.md).
 
 ## 📄 License
 
