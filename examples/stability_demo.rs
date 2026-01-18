@@ -3,7 +3,7 @@
 use capm_quantum::stability::protocol;
 use ndarray::array;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("CAPM Quantum - Stability Analysis Demo");
     println!("======================================\n");
     
@@ -17,27 +17,24 @@ fn main() {
     
     println!("Running critical coupling detection...");
     
-    let result = protocol::critical_coupling_detection(
+    let stability_result = protocol::critical_coupling_detection(
         &h_pp,
         &h_pq,
         &h_qq,
-        2.0, // gamma_max
-        0.1, // delta_gamma
-        0.1, // epsilon_l
-        1e-8, // epsilon_e
-        100, // n_max
-    );
+        protocol::DetectionParams {
+            gamma_max: 2.0,
+            delta_gamma: 0.1,
+            epsilon_l: 0.1,
+            epsilon_e: 1e-8,
+            n_max: 100,
+        }
+    )?;
     
-    match result {
-        Ok(stability_result) => {
-            println!("Critical coupling: {:.4}", stability_result.gamma_c);
-            println!("Failure type: {:?}", stability_result.failure_type);
-            if let Some(diagnostics) = &stability_result.diagnostics {
-                println!("Diagnostics: {}", diagnostics);
-            }
-        }
-        Err(e) => {
-            println!("Error: {}", e);
-        }
+    println!("Critical coupling: {:.4}", stability_result.gamma_c);
+    println!("Failure type: {:?}", stability_result.failure_type);
+    if let Some(diagnostics) = &stability_result.diagnostics {
+        println!("Diagnostics: {}", diagnostics);
     }
+    
+    Ok(())
 }

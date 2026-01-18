@@ -24,9 +24,9 @@ fn test_algorithm_1_full_protocol() {
         params,
     );
     
-    assert!(result.is_ok());
+    assert!(result.is_ok(), "Algorithm 1 should not fail");
     let stability_result = result.unwrap();
     
     // Should return some result (either stable or failure)
-    assert!(stability_result.gamma_c >= 0.0);
+    assert!(stability_result.gamma_c >= 0.0, "gamma_c should be non-negative");
 }

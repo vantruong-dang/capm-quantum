@@ -1,128 +1,182 @@
-//! Main stability protocol implementation (Algorithm 1)
-//! Critical coupling detection with three-pillar criteria
+//! SIIP Protocol Definition (Constitution)
+//!
+//! This module defines the epistemic protocol for Self-Consistent Field (SCF) solvers.
+//! It establishes the **Constitution**, not the execution.
+//! 
+//! All types here are definitions: traits, error enums, and configuration schemas.
+//! No algorithm, no solver loop, no physics.
 
-use ndarray::Array2;
-use crate::stability::spectral::{compute_bare_gap, compute_effective_gap, SpectralError};
-use crate::stability::scf::scf_iteration;
+use thiserror::Error;
 
-/// Failure type for stability analysis
-#[derive(Debug, Clone, PartialEq)]
-pub enum FailureType {
-    /// SCF divergence (Pillar 1 failure)
-    ScfDivergence,
-    /// Spectral breakdown (Pillar 2 failure)
-    SpectralBreakdown,
-    /// Dynamical breakdown (Pillar 3 failure)
-    DynamicalBreakdown,
-    /// System stable up to maximum coupling
-    StableUpTo,
+// ============================================================================
+// SECTION 1: EPISTEMIC PRIMITIVES
+// ============================================================================
+
+/// A physical system that can be solved via SCF.
+/// 
+/// This trait defines the minimal interface a system must provide to be
+/// compatible with SCF solvers. It does NOT impose how the solver works,
+/// only what interface it must respect.
+pub trait System {
+    /// Return the bare (initial) energy of the system.
+    /// This is a constant property of the system, not a computed value.
+    fn bare_energy(&self) -> f64;
+
+    /// Given a trial energy, compute the next energy in the SCF cycle.
+    /// 
+    /// This is the fundamental operation that SCF solvers iterate.
+    /// The system is responsible for physical correctness here;
+    /// the solver is responsible for numerical stability.
+    fn update_energy(&self, energy: f64) -> f64;
 }
 
-/// Stability analysis result
-#[derive(Debug, Clone)]
-pub struct StabilityResult {
-    /// Critical coupling value
-    pub gamma_c: f64,
-    /// Type of failure (or stable)
-    pub failure_type: FailureType,
-    /// Diagnostic information
-    pub diagnostics: Option<String>,
+// ============================================================================
+// SECTION 2: ERROR PROTOCOL (SIIP-Compliant Diagnostic)
+// ============================================================================
+
+/// Errors that represent **epistemic failures** in SCF calculations.
+/// 
+/// Per SIIP, errors are classified by type (not just "failed"):
+/// - NonConvergence: The solver reached max iterations without achieving tolerance
+/// - NumericalInstability: The physics produced non-finite values (NaN/Inf)
+/// - ProtocolViolation: Configuration or interface violation
+/// 
+/// Each variant includes enough information for **root-cause diagnosis**.
+#[derive(Error, Debug, Clone, PartialEq)]
+pub enum ScfError {
+    /// The solver did not converge within the configured iteration limit.
+    /// Includes the number of iterations attempted (for reproducibility).
+    #[error("SCF did not converge within {0} iterations")]
+    NonConvergence(usize),
+
+    /// The physical system produced a non-finite energy (NaN or Inf).
+    /// Includes the iteration where this occurred (for diagnosis).
+    /// Per SIIP: This is Class II.2 (Numerical Instability).
+    #[error("Numerical instability at iteration {0}: non-finite energy")]
+    NumericalInstability(usize),
+
+    /// A protocol or configuration violation that prevents solver execution.
+    /// This is a class of epistemic failures that should be caught early.
+    /// Examples: negative tolerance, zero max_iter, invalid initial guess.
+    #[error("Protocol violation: {0}")]
+    ProtocolViolation(String),
 }
 
-/// Parameters for critical coupling detection
-#[derive(Debug, Clone)]
-pub struct DetectionParams {
-    /// Maximum coupling to test
-    pub gamma_max: f64,
-    /// Coupling step size
-    pub delta_gamma: f64,
-    /// Leakage threshold (default: 0.1)
-    pub epsilon_l: f64,
-    /// Energy convergence tolerance (default: 1e-8)
-    pub epsilon_e: f64,
-    /// Maximum SCF iterations (default: 100)
-    pub n_max: usize,
+// ============================================================================
+// SECTION 3: CONFIGURATION PROTOCOL
+// ============================================================================
+
+/// Configuration for an SCF solver, as defined by the Protocol.
+/// 
+/// This struct embodies the parameters that control SIIP-compliant behavior.
+/// Use the builder pattern for ergonomic validation.
+#[derive(Clone, Debug)]
+pub struct SCFConfig {
+    /// Maximum number of iterations before timeout.
+    /// Per SIIP Axiom 1: N_max must be specified and respected.
+    pub max_iter: usize,
+
+    /// Convergence tolerance (absolute).
+    /// Per SIIP: ε = 10⁻¹² (but configurable for flexibility).
+    pub tolerance: f64,
 }
 
-impl Default for DetectionParams {
+/// Builder for SCFConfig with validation.
+pub struct SCFConfigBuilder {
+    max_iter: Option<usize>,
+    tolerance: Option<f64>,
+}
+
+impl Default for SCFConfigBuilder {
     fn default() -> Self {
         Self {
-            gamma_max: 2.0,
-            delta_gamma: 0.1,
-            epsilon_l: 0.1,
-            epsilon_e: 1e-8,
-            n_max: 100,
+            max_iter: None,
+            tolerance: None,
         }
     }
 }
 
-/// Critical coupling detection (Algorithm 1)
-/// 
-/// # Arguments
-/// * `h_pp` - P-space Hamiltonian
-/// * `h_pq` - P-Q coupling matrix (scaled by γ)
-/// * `h_qq` - Q-space Hamiltonian
-/// * `params` - Detection parameters
-/// 
-/// # Returns
-/// Stability result with critical coupling
-pub fn critical_coupling_detection(
-    h_pp: &Array2<f64>,
-    h_pq: &Array2<f64>,
-    h_qq: &Array2<f64>,
-    params: DetectionParams,
-) -> Result<StabilityResult, SpectralError> {
-    let mut gamma = 0.0;
-    let delta_bare = compute_bare_gap(h_pp)?;
-    
-    while gamma <= params.gamma_max {
-        // Scale coupling by gamma
-        let h_pq_scaled = h_pq * gamma;
-        
-        // Step 3: Run self-consistent Schur loop
-        let scf_result = scf_iteration(
-            h_pp,
-            &h_pq_scaled,
-            h_qq,
-            0.0, // E_guess
-            params.epsilon_e,
-            params.n_max,
-            1e-6, // eta
-        )?;
-        
-        // Step 4: Check SCF convergence (Pillar 1)
-        if !scf_result.converged {
-            return Ok(StabilityResult {
-                gamma_c: gamma,
-                failure_type: FailureType::ScfDivergence,
-                diagnostics: Some(format!("SCF did not converge after {} iterations", params.n_max)),
-            });
-        }
-        
-        // Step 5: Compute effective gap (Pillar 2)
-        // TODO: Compute actual self-energy from SCF
-        let sigma = Array2::zeros((2, 2)); // Placeholder
-        let delta_eff = compute_effective_gap(h_pp, &sigma)?;
-        
-        // Step 6: Check spectral integrity
-        if delta_eff < 0.1 * delta_bare {
-            return Ok(StabilityResult {
-                gamma_c: gamma,
-                failure_type: FailureType::SpectralBreakdown,
-                diagnostics: Some(format!("Δ_eff/Δ_bare = {}", delta_eff / delta_bare)),
-            });
-        }
-        
-        // Step 7-10: Time evolution and leakage check (Pillar 3)
-        // TODO: Implement full time evolution
-        // For now, skip dynamical check
-        
-        gamma += params.delta_gamma;
+impl SCFConfigBuilder {
+    /// Set max_iter
+    pub fn max_iter(mut self, max_iter: usize) -> Self {
+        self.max_iter = Some(max_iter);
+        self
     }
-    
-    Ok(StabilityResult {
-        gamma_c: params.gamma_max,
-        failure_type: FailureType::StableUpTo,
-        diagnostics: None,
-    })
+
+    /// Set tolerance
+    pub fn tolerance(mut self, tolerance: f64) -> Self {
+        self.tolerance = Some(tolerance);
+        self
+    }
+
+    /// Build and validate the config.
+    pub fn build(self) -> Result<SCFConfig, ScfError> {
+        let max_iter = self.max_iter.unwrap_or(100);
+        let tolerance = self.tolerance.unwrap_or(1e-12);
+
+        if max_iter == 0 {
+            return Err(ScfError::ProtocolViolation(
+                "max_iter must be at least 1".to_string()
+            ));
+        }
+
+        if tolerance <= 0.0 {
+            return Err(ScfError::ProtocolViolation(
+                "tolerance must be positive".to_string()
+            ));
+        }
+
+        Ok(SCFConfig { max_iter, tolerance })
+    }
 }
+
+// ============================================================================
+// SECTION 4: RESULT PROTOCOL
+// ============================================================================
+
+/// The result of an SCF solver run.
+/// 
+/// This struct encapsulates all information about a single SCF execution.
+/// Per SIIP Axiom 4: convergence is confirmed by idempotence check,
+/// so `converged` is explicitly included for clarity.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScfResult {
+    /// The final energy after convergence (or last iterate if non-convergent).
+    /// Only meaningful if `converged == true`.
+    pub energy: f64,
+
+    /// Number of iterations executed.
+    /// Always ≤ max_iter from config.
+    pub iterations: usize,
+
+    /// Whether convergence was achieved within tolerance.
+    /// Per SIIP Axiom 1: convergence is certified only if true.
+    pub converged: bool,
+}
+
+// ============================================================================
+// SECTION 5: PROTOCOL INVARIANTS (Documented Expectations)
+// ============================================================================
+//
+// SIIP Protocol Invariants (Epistemic Commitments)
+// 
+// These are not enforced in code, but documented as expectations:
+// 
+// **Axiom 1 (Convergence):**
+// If ScfResult.converged == true, then:
+//   |system.update_energy(result.energy) - result.energy| < config.tolerance
+// 
+// **Axiom 2 (Uniqueness):**
+// All trajectories from different initial guesses converge to the same fixed point
+// (under the system's declared invariants).
+// 
+// **Axiom 3 (Local Contraction):**
+// In a neighborhood U(E*) around the fixed point E*, the map is contractive.
+// 
+// **Axiom 4 (Idempotence):**
+// A second solve from ScfResult.energy converges in ≤ 2 iterations (typically 1).
+// 
+// The executor (SCFSolver) is responsible for honoring these invariants.
+// The protocol only defines them; enforcement is the solver's responsibility.
+
+// End of protocol.rs

@@ -24,5 +24,5 @@ fn test_critical_coupling_zero_coupling() {
         params,
     );
     
-    assert!(result.is_ok());
+    assert!(result.is_ok(), "Critical coupling detection failed");
 }

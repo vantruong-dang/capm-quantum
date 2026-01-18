@@ -19,11 +19,12 @@ fn test_three_pillars_integration() {
         1e-8,
         100,
         1e-6,
-    ).unwrap();
+    ).expect("SCF iteration failed");
     
     // Pillar 2: Spectral gap
-    let delta_bare = spectral::compute_bare_gap(&h_pp).unwrap();
-    assert!(delta_bare > 0.0);
+    let delta_bare = spectral::compute_bare_gap(&h_pp)
+        .expect("Bare gap computation failed");
+    assert!(delta_bare > 0.0, "Bare gap should be positive");
     
     // Pillar 3: Full protocol
     let params = protocol::DetectionParams {
@@ -38,9 +39,9 @@ fn test_three_pillars_integration() {
         &h_pq,
         &h_qq,
         params,
-    ).unwrap();
+    ).expect("Critical coupling detection failed");
     
     // All three should complete without error
-    assert!(scf_result.iterations > 0);
-    assert!(stability_result.gamma_c >= 0.0);
+    assert!(scf_result.iterations > 0, "SCF should have performed iterations");
+    assert!(stability_result.gamma_c >= 0.0, "Critical coupling should be non-negative");
 }

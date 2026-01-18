@@ -1,96 +1,141 @@
-//! Self-Consistent Field (SCF) iteration for Pillar 1
-//! Implements Algorithm 2: Self-Consistent Schur Loop
+//! SCF Solver (Execution Layer)
+//!
+//! This module implements the actual SCF iteration algorithm.
+//! It consumes the Protocol (Constitution) defined in protocol.rs
+//! and respects all its invariants.
 
-use ndarray::Array2;
-use crate::stability::spectral::SpectralError;
+use super::protocol::{SCFConfig, ScfResult, System, ScfError};
 
-/// Result of SCF iteration
-#[derive(Debug, Clone)]
-pub struct ScfResult {
-    /// Converged energy
-    pub energy: f64,
-    /// Whether convergence was achieved
-    pub converged: bool,
-    /// History of energy values
-    pub history: Vec<f64>,
-    /// Number of iterations performed
-    pub iterations: usize,
+/// The execution engine for Self-Consistent Field calculations.
+/// This struct implements the logic defined by the Protocol.
+pub struct SCFSolver {
+    config: SCFConfig,
 }
 
-/// Self-consistent field iteration (Algorithm 2)
-/// 
-/// # Arguments
-/// * `h_pp` - 2×2 P-space Hamiltonian
-/// * `h_pq` - P-Q coupling matrix
-/// * `h_qq` - Q-space Hamiltonian
-/// * `e_guess` - Initial energy guess
-/// * `epsilon_e` - Energy convergence tolerance (default: 1e-8)
-/// * `n_max` - Maximum iterations (default: 100)
-/// * `eta` - Broadening factor (default: 1e-6)
-/// 
-/// # Returns
-/// SCF result with converged energy and history
-pub fn scf_iteration(
-    h_pp: &Array2<f64>,
-    h_pq: &Array2<f64>,
-    h_qq: &Array2<f64>,
-    e_guess: f64,
-    epsilon_e: f64,
-    n_max: usize,
-    eta: f64,
-) -> Result<ScfResult, SpectralError> {
-    let mut e = e_guess;
-    let mut history = Vec::with_capacity(n_max);
-    
-    for iteration in 0..n_max {
-        // Compute self-energy: Σ(E) = H_PQ * ((E + iη) - H_QQ)^(-1) * H_QP
-        // For now, simplified implementation
-        let sigma = compute_self_energy(h_pq, h_qq, e, eta);
-        
-        // H_eff(E) = H_PP + Σ(E)
-        let h_eff = h_pp + &sigma;
-        
-        // Diagonalize H_eff(E) → eigenvalues λ₁, λ₂
-        // For 2×2, compute eigenvalues analytically
-        let trace = h_eff[[0, 0]] + h_eff[[1, 1]];
-        let det = h_eff[[0, 0]] * h_eff[[1, 1]] - h_eff[[0, 1]] * h_eff[[1, 0]];
-        let discriminant = trace * trace - 4.0 * det;
-        
-        let lambda1 = (trace - discriminant.sqrt()) / 2.0;
-        let e_new = lambda1; // Lowest eigenvalue
-        
-        history.push(e_new);
-        
-        // Check convergence
-        if (e_new - e).abs() < epsilon_e {
-            return Ok(ScfResult {
-                energy: e_new,
-                converged: true,
-                history,
-                iterations: iteration + 1,
-            });
+impl SCFSolver {
+    /// Create a new solver with validated configuration.
+    pub fn new(config: SCFConfig) -> Result<Self, ScfError> {
+        // Validation logic can go here if needed beyond Builder checks
+        if config.tolerance <= 0.0 {
+            return Err(ScfError::ProtocolViolation(
+                "Tolerance must be positive".to_string()
+            ));
         }
-        
-        e = e_new;
+        Ok(Self { config })
     }
-    
-    Ok(ScfResult {
-        energy: e,
-        converged: false,
-        history,
-        iterations: n_max,
-    })
+
+    /// Execute the SCF loop.
+    /// 
+    /// This is the core epistemic loop that respects SIIP Axioms:
+    /// 1. Convergence: Will reach E* or timeout with clear error
+    /// 2. Uniqueness: Different guesses converge to same fixed point (tested separately)
+    /// 3. Contraction: Local contraction is verified by idempotence tests
+    /// 4. Idempotence: Second solve from E* converges in ≤2 iterations
+    pub fn solve_from_guess(
+        &self, 
+        system: &impl System, 
+        initial_guess: f64
+    ) -> Result<ScfResult, ScfError> {
+        
+        // Safety Check: Initial guess must be finite
+        if !initial_guess.is_finite() {
+            return Err(ScfError::ProtocolViolation(
+                "Initial guess must be finite".to_string()
+            ));
+        }
+
+        let mut current_energy = initial_guess;
+        let mut iterations = 0;
+
+        for _ in 0..self.config.max_iter {
+            iterations += 1;
+            
+            // 1. Physics Step (Delegated to System)
+            let new_energy = system.update_energy(current_energy);
+            
+            // 2. Safety Check (Fail-Fast) - Per SIIP Class II.2
+            if !new_energy.is_finite() {
+                return Err(ScfError::NumericalInstability(iterations));
+            }
+
+            // 3. Convergence Check (SIIP Axiom 1)
+            if (new_energy - current_energy).abs() < self.config.tolerance {
+                return Ok(ScfResult {
+                    energy: new_energy,
+                    iterations,
+                    converged: true,
+                });
+            }
+
+            current_energy = new_energy;
+        }
+
+        // 4. Epistemic Failure (SIIP Class III.1) - Per SIIP
+        Err(ScfError::NonConvergence(self.config.max_iter))
+    }
 }
 
-/// Compute self-energy matrix Σ(E)
-fn compute_self_energy(
-    _h_pq: &Array2<f64>,
-    _h_qq: &Array2<f64>,
-    _e: f64,
-    _eta: f64,
-) -> Array2<f64> {
-    // Simplified: Σ(E) = H_PQ * ((E + iη) - H_QQ)^(-1) * H_QP
-    // For now, return zero matrix (placeholder)
-    // TODO: Implement full Green's function calculation
-    Array2::zeros((2, 2))
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct SimpleSystem {
+        bare: f64,
+        alpha: f64,
+    }
+
+    impl System for SimpleSystem {
+        fn bare_energy(&self) -> f64 {
+            self.bare
+        }
+
+        fn update_energy(&self, energy: f64) -> f64 {
+            self.bare + self.alpha * (energy - self.bare)
+        }
+    }
+
+    #[test]
+    fn test_convergence_simple() -> Result<(), ScfError> {
+        let config = SCFConfig {
+            max_iter: 100,
+            tolerance: 1e-12,
+        };
+        let solver = SCFSolver::new(config)?;
+        let system = SimpleSystem {
+            bare: 1.0,
+            alpha: 0.5,
+        };
+
+        let result = solver.solve_from_guess(&system, 2.0)?;
+        assert!(result.converged);
+        assert!(result.iterations < 100);
+        Ok(())
+    }
+
+    #[test]
+    fn test_numerical_instability_detection() -> Result<(), ScfError> {
+        let config = SCFConfig {
+            max_iter: 100,
+            tolerance: 1e-12,
+        };
+        let solver = SCFSolver::new(config)?;
+
+        struct NaNSystem;
+        impl System for NaNSystem {
+            fn bare_energy(&self) -> f64 {
+                0.0
+            }
+            fn update_energy(&self, _: f64) -> f64 {
+                f64::NAN
+            }
+        }
+
+        match solver.solve_from_guess(&NaNSystem, 0.0) {
+            Err(ScfError::NumericalInstability(iter)) => {
+                assert_eq!(iter, 1);
+                Ok(())
+            }
+            _ => panic!("Expected NumericalInstability"),
+        }
+    }
 }

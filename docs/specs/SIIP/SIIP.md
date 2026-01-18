@@ -1,9 +1,9 @@
 # SCF Initialization Invariance Protocol (SIIP)
 
 **Protocol Name:** SCF Initialization Invariance Protocol (SIIP)
-**Version:** 1.2.0
+**Version:** 1.2.1 (Final Freeze)
 **Status:** ACTIVE (Stable Specification)
-**Date:** 2026-01-17
+**Date:** 2026-01-19
 **Epistemic Classification:** Normative Framework for Solver Claim Admissibility
 **RFC Compliance:** 2119
 
@@ -37,19 +37,21 @@ To establish **epistemic admissibility criteria** for self-consistent field (SCF
 ### 2.1 Normative Scope
 - Single-attractor regimes of **scalar effective energy** solvers
 - Systems where fixed-point uniqueness is physically meaningful
-- Numerical precision: ε = 10⁻¹² (convergence), δ = 10⁻¹⁰ (perturbations)
+- Numerical precision: ε = 10⁻¹² (convergence), δ = 10⁻¹⁰ (perturbation magnitude)
 
 ### 2.2 Explicit Exclusions
 - Multi-stable systems (phase transitions, bifurcations)
 - Chaotic or strongly non-linear regimes
 - Matrix or functional SCF formulations (deferred to future versions)
 
-### 2.3 Domain 𝒟 Definition (Anti-Gaming Clause)
+### 2.3 Domain 𝒟 Definition (Anti-Gaming & Traceability Clause)
 The domain 𝒟 SHALL be constructed empirically from the union of:
-1. Randomized initializations in physically plausible ranges
+1. Randomized initializations in **physically plausible ranges**
 2. Perturbation neighborhoods around candidate fixed points
 
 **Artificial restriction** of 𝒟 to enforce convergence is **PROHIBITED**. 𝒟 MUST reflect the intended physical parameter space, not an artificially constructed convergence basin.
+
+**Traceability Requirement:** The construction of 𝒟, including the rationale for "physically plausible ranges," MUST be documented and reproducible. Justification MUST cite physical constraints (e.g., density positivity, particle conservation) rather than convergence success.
 
 ## 3. The Axioms of Epistemic Stability
 
@@ -59,11 +61,12 @@ The domain 𝒟 SHALL be constructed empirically from the union of:
 For any valid initial guess E₀ ∈ 𝒟, the sequence Eₙ MUST converge to a finite limit E* within N_max iterations and tolerance ε.
 
 **Axiom 2 (Uniqueness under Declared Invariants)**
-All convergent trajectories from different E₀ ∈ 𝒟 MUST lead to **epistemically equivalent fixed points** (within ε) under the declared invariants of the model. This allows for broken-symmetry or gauge-equivalent solutions that are physically indistinguishable under the model's declared constraints.
+All convergent trajectories from different E₀ ∈ 𝒟 MUST lead to **epistemically equivalent fixed points** (within ε) under the declared invariants of the model. Two fixed points are considered epistemically equivalent if they differ only by symmetries or gauges explicitly declared as physically indistinguishable in the model.
 
-**Axiom 3 (Contraction)**
-∃ k < 1 such that |f(E) - f(E')| ≤ k |E - E'| ∀ E,E' ∈ 𝒟.
-*Operational note:* SIIP verifies contraction in the asymptotic regime near E*. This establishes **local epistemic stability**, sufficient for admissibility.
+**Axiom 3 (Local Contraction)**
+In a neighborhood U(E*) ⊂ 𝒟 around the fixed point, the map f MUST be a contraction.
+That is, ∃ k < 1 such that |f(E) - f(E')| ≤ k |E - E'| for all E,E' ∈ U(E*).
+*Operational Note:* This establishes **local epistemic stability**. The contraction metric MAY be solver-induced and is verified empirically in the asymptotic regime.
 
 **Axiom 4 (Idempotence and State Consistency)**
 1. **Value Idempotence**: f(E*) = E* within machine precision
@@ -79,7 +82,7 @@ A solver MUST preserve all **explicitly declared invariants and constraints** of
 ### 4.1 Class I: Mathematical Invalidity
 **M1: Non-Contractive Map**
 - Violated Axiom: 3
-- Symptom: k ≥ 1 ∀ neighborhood around E*
+- Symptom: k ≥ 1 within the neighborhood U(E*)
 - Epistemic Verdict: **SOLVER INVALID**
 
 **M2: Empty or Inaccessible Domain**
@@ -129,6 +132,8 @@ A solver MUST preserve all **explicitly declared invariants and constraints** of
 - Symptom: Borderline results (e.g., k = 0.9999)
 - Epistemic Verdict: **INDETERMINATE**
 
+**Clarification on Class V:** An "Epistemic Suspension" or "Indeterminate" verdict prohibits **physical interpretive claims** about the system's state based on the solver output. It DOES NOT prohibit reporting the diagnostic result itself for methodological purposes.
+
 ## 5. Epistemic Decision Procedure
 START: Run SIIP Tests
 │
@@ -167,43 +172,43 @@ START: Run SIIP Tests
 ### Phase 1: Keystone Tests (Must Pass)
 - **SIIP-09 (Idempotence)**: ΔE < 10⁻¹³ on restart, ≤2 iterations
 
-### Phase 2: Basin Characterization
+### Phase 2: Basin Characterization (Must Pass)
 - **SIIP-01 (Basic Convergence)**: From bare energy to E*
 - **SIIP-02 (Reference Validation)**: Match reference if available (optional)
 - **SIIP-04 (Global Uniqueness)**: Random initializations → same E*
 - **SIIP-03 (Perturbation Robustness)**: Small δ → same E*
 
-### Phase 3: Mathematical Rigor
-- **SIIP-08 (Contraction Mapping)**: Empirical k < 0.9
+### Phase 3: Mathematical Rigor (Must Pass)
+- **SIIP-08 (Contraction Mapping)**: Empirical k < 0.9 in neighborhood U(E*). *[Margin ensures clear contraction]*
 - **SIIP-05 (Hysteresis Detection)**: Forward-backward sweep consistency
 - **SIIP-06 (Algorithmic Invariance)**: Independent of numerical parameters
 
-### Phase 4: Advanced Validation
+### Phase 4: Advanced Validation (Informative / Optional)
 - **SIIP-07 (Noise Tolerance)**: Convergence under stochastic perturbations
-- **SIIP-10 (Scalability)**: N > 1000 without degradation
+- **SIIP-10 (Scalability)**: N > 1000 without degradation. *[Implementation-dependent benchmark]*
 
 ## 7. Compliance Framework
 
 ### 7.1 Compliance Criteria
 A solver is **SIIP-compliant** if and only if:
-1. All applicable tests return PASS
+1. All applicable tests in **Phase 1, 2, and 3** return PASS
 2. Admissibility Principle is satisfied
 3. No Class V indeterminacy requires epistemic suspension
 
 ### 7.2 Epistemic Verdict Mapping (Normative)
-| Failure Class | Epistemic Status | Physical Interpretation | Allowed Next Steps |
+| Failure Class | Epistemic Status (within SIIP) | Physical Interpretation | Allowed Next Steps |
 |--------------|------------------|------------------------|-------------------|
 | **Class I** | INVALID | PROHIBITED | Stop computation, redesign or reformulate |
 | **Class II** | UNRELIABLE | PROHIBITED | Fix implementation, document limitations |
 | **Class III** | LIMITED | RESTRICTED (as specified) | Report bounds, no extrapolation |
 | **Class IV** | INCOMPATIBLE | PROHIBITED | Reconcile model and solver |
-| **Class V** | INDETERMINATE | SUSPENDED | No claim permitted, seek alternative methods |
+| **Class V** | INDETERMINATE | SUSPENDED | No interpretive claim permitted, seek alternative methods |
 
 ### 7.3 Implementation Requirements
 - MUST expose: `solve_from_guess()`, `one_iteration()`, trajectory logging
 - MUST use: `approx_eq()` with relative + absolute tolerances
 - SHOULD allow: damping bypass at fixed points
-- MUST document: Which SIIP axioms are assumed for each claim
+- **MUST document:** Which SIIP axioms are assumed for each claim and the traceable construction of domain 𝒟
 
 ## 8. Versioning and Amendments
 
@@ -211,4 +216,4 @@ A solver is **SIIP-compliant** if and only if:
 - **Minor version**: Additional tests or refined tolerances  
 - **Patch**: Clarifications or non-normative additions
 
-**This document freezes SIIP v1.2 for implementation and research use.**
+**This document freezes SIIP v1.2.1 for implementation and research use.**

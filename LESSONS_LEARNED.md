@@ -110,6 +110,34 @@
 - [x] License file có
 
 ## 🎯 BEST PRACTICES
+[package]
+name = "capm-quantum"
+version = "0.3.0"
+edition = "2024" # Chúc mừng bạn đã lên Edition mới nhất
+
+[dependencies]
+# Nhóm tính toán lõi (Cần cập nhật để tối ưu SIMD)
+ndarray = "0.17"
+ndarray-linalg = { version = "0.17", features = ["intel-mkl"] }
+sprs = "0.11" # sprs cập nhật khá chậm, 0.11 vẫn là bản ổn định nhất
+faer = "0.19" # Nâng cấp bắt buộc nếu dùng cho HPC
+
+# Nhóm tiện ích và song song
+num-complex = "0.4"
+rand = "0.9" # Lưu ý: API 0.9 có thay đổi so với 0.8
+rand_chacha = "0.3"
+rayon = "1.10" # Cải thiện hiệu năng đa luồng
+itertools = "0.14"
+
+# Nhóm Infrastructure
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+csv = "1.3"
+thiserror = "1.0"
+
+[dev-dependencies]
+approx = "0.5"
+proptest = "1.6" # Bản mới hơn hỗ trợ tốt hơn cho Edition 2024
 
 1. **Luôn chạy `cargo test` sau mỗi thay đổi**
 2. **Kiểm tra `git status` trước khi commit**

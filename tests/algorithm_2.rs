@@ -20,9 +20,9 @@ fn test_algorithm_2_scf_convergence() {
         1e-6, // eta
     );
     
-    assert!(result.is_ok());
+    assert!(result.is_ok(), "SCF iteration should succeed");
     let scf_result = result.unwrap();
     
     // Should have some history
-    assert!(!scf_result.history.is_empty());
+    assert!(!scf_result.history.is_empty(), "History should not be empty");
 }

@@ -10,6 +10,8 @@ pub enum SpectralError {
     InvalidDimensions(usize, usize),
     #[error("Matrix must be symmetric/Hermitian")]
     NonSymmetricMatrix,
+    #[error("Underlying SCF procedure failed: {0}")]
+    ScfFailure(String),
 }
 
 /// Compute the spectral gap of a 2×2 matrix (bare gap Δ_bare)
